@@ -1,0 +1,45 @@
+# Joins the parts of each voice file, checks the whole against its SHA-256 and publishes it on GitHub Pages.
+# A new voice: parts/<file>.part1, .part2, … and parts/<file>.sha256. The older files stay: older versions ask for them.
+name: Publish the voice
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join the parts and check the files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir site
+          cp index.html site/
+          for s in parts/*.sha256; do
+            n=$(basename "$s" .sha256)
+            cat parts/"$n".part* > site/"$n"
+            (cd site && sha256sum -c "../$s")
+          done
+          ls -l site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v5
